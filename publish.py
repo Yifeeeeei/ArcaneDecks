@@ -13,7 +13,8 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent
 DECKS_DIR = REPO_ROOT / "decks"
 INDEX_FILE = REPO_ROOT / "index.json"
-EXPECTED_FIELDS = {"name", "version", "deckCode"}
+REQUIRED_FIELDS = {"name", "version", "deckCode"}
+GUIDE_FIELDS = {"stars", "guide"}
 BASE_FILES = (".gitignore", ".nojekyll", "README.md", "publish.py", "index.json")
 
 
@@ -53,8 +54,8 @@ def validate_deck(path: Path, data: object) -> dict[str, object]:
         raise PublishError(f"{label}: 文件内容必须是一个 JSON 对象")
 
     fields = set(data)
-    missing = EXPECTED_FIELDS - fields
-    extra = fields - EXPECTED_FIELDS
+    missing = REQUIRED_FIELDS - fields
+    extra = fields - REQUIRED_FIELDS - GUIDE_FIELDS
     if missing:
         raise PublishError(f"{label}: 缺少字段 {', '.join(sorted(missing))}")
     if extra:
@@ -77,12 +78,22 @@ def validate_deck(path: Path, data: object) -> dict[str, object]:
         raise PublishError(f"{label}: deckCode 必须是非空文字")
 
     deck_id = path.relative_to(DECKS_DIR).with_suffix("").as_posix()
-    return {
+    recipe: dict[str, object] = {
         "id": deck_id,
         "name": name.strip(),
         "version": [item.strip() for item in versions],
         "deckCode": deck_code.strip(),
     }
+    if fields & GUIDE_FIELDS:
+        if not GUIDE_FIELDS <= fields:
+            raise PublishError(f"{label}: stars 和 guide 需要同时填写")
+        stars, guide = data["stars"], data["guide"]
+        if type(stars) is not int or not 1 <= stars <= 5:
+            raise PublishError(f"{label}: stars 必须是 1 到 5 的整数")
+        if not isinstance(guide, str) or not guide.strip():
+            raise PublishError(f"{label}: guide 必须是非空文字")
+        recipe.update(stars=stars, guide=guide.strip())
+    return recipe
 
 
 def generate_index() -> list[Path]:
